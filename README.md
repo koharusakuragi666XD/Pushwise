@@ -130,7 +130,7 @@ git --version
 Clona el repositorio:
 
 ```bash
-git clone https://github.com/TU_USUARIO/pushwise.git
+git clone https://github.com/koharusakuragi666XD/pushwise.git
 cd pushwise
 ```
 

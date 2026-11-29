@@ -24,7 +24,7 @@ public class MainWindow : Window
         X = 0,
         Y = Pos.AnchorEnd(1),
         Width = Dim.Fill(),
-        Text = "[espacio] preparar  [c] commit  [f] fetch  [l] pull  [p] push  [r] refrescar  [q] salir"
+        Text = "[espacio] preparar  [c] commit  [f] fetch  [l] pull  [p] push  [i] arreglar .env  [r] refrescar  [q] salir"
     };
 
     private RepoStatus? _status;
@@ -125,6 +125,7 @@ public class MainWindow : Window
         else if (key == Key.P) Push();
         else if (key == Key.R) { Refresh(); _message.Text = "Actualizado."; }
         else if (key == Key.Q) _app.RequestStop();
+        else if (key == Key.I) FixEnv();
         else return; // flechas y demás las maneja la lista
 
         key.Handled = true;
@@ -192,6 +193,13 @@ public class MainWindow : Window
 
     private void Push()
     {
+        //esto evita que se haga push de un archivo sensible que no esté en .gitignore
+        Refresh();
+        if (_status!.EnvIssues.Count > 0)
+        {
+            _message.Text = $"Push bloqueado: {_status.EnvIssues[0].File} no es seguro de subir. Pulsa [i] para arreglarlo.";
+            return;
+        }
         // Sin un fetch previo, "atrás" puede estar desactualizado: Git solo sabe
         // lo que vio la última vez que consultó el remoto.
         var fetch = _git.Fetch();
@@ -216,6 +224,22 @@ public class MainWindow : Window
         }
 
         Report(_git.Push(s), "Push completado.");
+        Refresh();
+    }
+
+    private void FixEnv()
+    {
+        if (_status is null || _status.EnvIssues.Count == 0)
+        {
+            _message.Text = "No hay problemas con archivos .env.";
+            return;
+        }
+
+        var issue = _status.EnvIssues[0];
+        var result = _git.FixEnvIssue(issue);
+        Report(result, issue.Problem == EnvProblem.Tracked
+            ? $"{issue.File} ignorado y quitado del seguimiento. Haz commit para guardar el cambio."
+            : $"{issue.File} agregado a .gitignore.");
         Refresh();
     }
 }

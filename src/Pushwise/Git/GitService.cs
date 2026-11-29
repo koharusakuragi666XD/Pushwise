@@ -68,7 +68,7 @@ public class GitService
             }
         }
 
-        return new RepoStatus(branch, upstream, ahead, behind, files);
+        return new RepoStatus(branch, upstream, ahead, behind, files, FindEnvIssues());
     }
 
     // git add -- <archivo>
@@ -97,5 +97,75 @@ public class GitService
         return status.HasUpstream
             ? _git.Run("push")
             : _git.Run("push", "--set-upstream", "origin", status.Branch);
+    }
+
+    private string? GetRoot()
+    {
+        var root = _git.Run("rev-parse", "--show-toplevel").Output.Trim();
+        return root.Length == 0 ? null : root;
+    }
+
+    // .env, .env.local, .env.production... pero no los de ejemplo, que sí se suben a propósito.
+    private static bool IsEnvFileName(string name) =>
+        (name == ".env" || name.StartsWith(".env."))
+        && !name.EndsWith(".example")
+        && !name.EndsWith(".sample")
+        && !name.EndsWith(".template");
+
+    public IReadOnlyList<EnvIssue> FindEnvIssues()
+    {
+        var root = GetRoot();
+        if (root is null) return [];
+
+        var rootGit = new GitRunner(root);
+        var issues = new List<EnvIssue>();
+
+        foreach (var path in Directory.EnumerateFiles(root))
+        {
+            var name = Path.GetFileName(path);
+            if (!IsEnvFileName(name)) continue;
+
+            // ¿Git ya lo sigue? (exit 0 = sí)
+            if (rootGit.Run("ls-files", "--error-unmatch", "--", name).Success)
+            {
+                issues.Add(new EnvIssue(name, EnvProblem.Tracked));
+                continue;
+            }
+
+            // ¿Está ignorado? (exit 0 = sí, 1 = no)
+            if (!rootGit.Run("check-ignore", "-q", "--", name).Success)
+                issues.Add(new EnvIssue(name, EnvProblem.NotIgnored));
+        }
+
+        return issues;
+    }
+
+    public GitResult FixEnvIssue(EnvIssue issue)
+    {
+        var root = GetRoot();
+        if (root is null)
+            return new GitResult(1, "", "No pude encontrar la raíz del repositorio.");
+
+        try
+        {
+            var gitignore = Path.Combine(root, ".gitignore");
+            var existing = File.Exists(gitignore) ? File.ReadAllText(gitignore) : "";
+
+            var alreadyListed = existing.Split('\n').Any(l => l.Trim() == issue.File);
+            if (!alreadyListed)
+            {
+                var prefix = existing.Length > 0 && !existing.EndsWith('\n') ? "\n" : "";
+                File.AppendAllText(gitignore, prefix + issue.File + "\n");
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new GitResult(1, "", $"No pude escribir .gitignore: {e.Message}");
+        }
+
+        // Si ya estaba en seguimiento, hay que dejar de seguirlo. --cached NO borra el archivo de tu disco.
+        return issue.Problem == EnvProblem.Tracked
+            ? new GitRunner(root).Run("rm", "--cached", "--", issue.File)
+            : new GitResult(0, "", "");
     }
 }

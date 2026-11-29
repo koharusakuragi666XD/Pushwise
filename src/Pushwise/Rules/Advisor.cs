@@ -12,6 +12,15 @@ public static class Advisor
     {
         var advice = new List<Advice>();
 
+        foreach (var issue in s.EnvIssues)
+        {
+            advice.Add(issue.Problem == EnvProblem.Tracked
+                ? new(AdviceLevel.Warning,
+                    $"¡{issue.File} ya está en el seguimiento de Git! Ignorarlo después no lo quita. Pulsa [i] para arreglarlo. Si ya lo subiste a un remoto, cambia esas claves.")
+                : new(AdviceLevel.Warning,
+                    $"{issue.File} no está en .gitignore y podría subirse por error. Pulsa [i] para ignorarlo."));
+        }
+
         if (s.Files.Any(f => f.IsConflicted))
             advice.Add(new(AdviceLevel.Warning,
                 "Hay archivos en conflicto. Resuélvelos antes de seguir."));

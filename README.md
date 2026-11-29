@@ -39,7 +39,55 @@ No tienes que abandonar Git ni volver a aprenderlo desde cero. Pushwise coloca u
 
 ---
 
-## Características
+## Qué puede hacer hoy
+
+### Mostrar el estado del repositorio
+
+- La rama actual y la rama remota que sigue.
+- Cuántos commits llevas por delante (↑) y por detrás (↓) del remoto.
+- Los archivos preparados (*staged*) y sin preparar, con su estado en español: modificado, agregado, eliminado, nuevo, en conflicto...
+
+### Hacer el flujo básico de Git sin recordar comandos
+
+| Tecla | Acción | Comando de Git equivalente |
+| ----- | ------ | -------------------------- |
+| `espacio` | Preparar o quitar de la preparación el archivo seleccionado | `git add` / `git restore --staged` |
+| `c` | Crear un commit con los archivos preparados | `git commit -m` |
+| `f` | Consultar el remoto sin modificar tu trabajo | `git fetch` |
+| `l` | Traer los cambios del remoto | `git pull --ff-only` |
+| `p` | Publicar tus commits (con comprobaciones previas) | `git push` |
+| `i` | Arreglar un archivo `.env` inseguro | ver más abajo |
+| `r` | Refrescar la pantalla | `git status` |
+| `q` | Salir | |
+
+> `Esc` también cierra la aplicación (es el comportamiento por defecto de Terminal.Gui).
+
+### Recomendar el siguiente paso
+
+Un panel de consejos lee el estado del repositorio y te dice qué conviene hacer, por ejemplo:
+
+```text
+⚠ Tu rama va 2 commits atrás del remoto. Haz pull [l] antes de hacer push.
+• Tienes 1 archivo(s) preparados. Haz commit [c] para guardarlos en el historial.
+• Esta rama aún no está en el remoto. Tu primer push la publicará.
+```
+
+### Protegerte de errores comunes
+
+- **Push con comprobación previa.** Antes de publicar, Pushwise consulta el remoto (`git fetch`) para que la información de "atrás/adelante" no esté desactualizada. Si vas atrás, **bloquea el push** y te indica hacer pull primero.
+- **Pull sin sorpresas.** Usa `--ff-only`: solo avanza si no hay que mezclar historias. Si tu rama y el remoto divergieron, falla en lugar de crear un *merge* que no pediste.
+- **Primer push automático.** Si la rama todavía no existe en el remoto, la publica con `--set-upstream origin <rama>`.
+- **Vigilancia de archivos `.env`.** Detecta dos situaciones y **bloquea el push** mientras sigan sin resolverse:
+  - El `.env` **no está en `.gitignore`**, así que podría subirse por error.
+  - El `.env` **ya está en el seguimiento de Git**. Es el caso más peligroso: agregarlo a `.gitignore` después no lo quita, y Git seguiría subiéndolo.
+
+  Con la tecla `i`, Pushwise lo agrega a `.gitignore` y, si ya estaba en seguimiento, lo saca del índice con `git rm --cached` (el archivo **no se borra** de tu disco). Si el archivo ya llegó a un remoto, considera esas claves comprometidas y cámbialas.
+
+  Se vigilan los archivos `.env` y `.env.*` de la raíz del repositorio. Los de ejemplo (`.env.example`, `.env.sample`, `.env.template`) se ignoran a propósito, porque esos sí se suben.
+
+---
+
+## Lo que viene
 
 ### Guía contextual
 
@@ -67,29 +115,12 @@ localmente. Primero conviene sincronizar el repositorio.
 
 ### “What should I do?”
 
-Cuando el estado del repositorio sea problemático o confuso, Pushwise podrá recomendar el siguiente paso:
+Hoy el panel de consejos ya cubre los casos más habituales. La meta es ampliarlo para que explique también situaciones confusas, como ramas divergidas o conflictos:
 
 ```text
 Tu rama está detrás del remoto.
 Haz git pull antes de publicar nuevos cambios.
 ```
-
-### Comprobaciones de seguridad
-
-Pushwise está pensado para detectar situaciones riesgosas antes de ejecutarlas, por ejemplo:
-
-- Advertir si `.env` no está incluido en `.gitignore`.
-- Impedir o advertir antes de hacer `git push` si existen archivos sensibles.
-- Explicar los riesgos de subir archivos o commits por error.
-- Detectar estados inesperados del repositorio.
-
-### Interfaz diseñada para aprender
-
-- Navegación desde la terminal.
-- Mensajes en español.
-- Acciones más difíciles de ejecutar por accidente.
-- Explicaciones cercanas a cada operación.
-- Funciones pensadas para principiantes y usuarios ocasionales.
 
 ---
 
@@ -97,7 +128,15 @@ Pushwise está pensado para detectar situaciones riesgosas antes de ejecutarlas,
 
 > 🚧 Pushwise se encuentra en una fase temprana de desarrollo.
 
-La idea ya está definida y existe una base funcional, pero varias funciones importantes siguen en construcción. Este repositorio sirve también como espacio para probar la experiencia de una TUI más educativa y segura.
+Ya existe una base funcional: estado del repositorio, preparación de archivos, commit, fetch, pull y push con comprobaciones de seguridad. Varias funciones importantes siguen en construcción. Este repositorio sirve también como espacio para probar la experiencia de una TUI más educativa y segura.
+
+### Limitaciones conocidas
+
+- **Solo probado en Linux.** Debería funcionar en Windows y macOS, pero todavía no se ha verificado.
+- **Autenticación.** Pushwise no puede pedirte contraseñas dentro de la interfaz. Para hacer push o pull contra un remoto como GitHub, necesitas tener configuradas claves SSH o un *credential helper* de Git.
+- **Las operaciones de red bloquean la pantalla.** Mientras corren `fetch`, `pull` o `push`, la interfaz no responde ni muestra un indicador de carga.
+- **Ramas divergidas.** Si tu rama y el remoto tienen commits distintos, Pushwise te avisa, pero todavía no te ayuda a resolverlo: por ahora toca hacerlo desde la terminal.
+- **Vigilancia de `.env` limitada a la raíz** del repositorio, y solo por nombre de archivo (no analiza el contenido de otros archivos).
 
 ---
 
@@ -105,7 +144,7 @@ La idea ya está definida y existe una base funcional, pero varias funciones imp
 
 - [.NET 10](https://dotnet.microsoft.com/)
 - C#
-- [Terminal.Gui](https://github.com/gui-cs/Terminal.Gui)
+- [Terminal.Gui](https://github.com/gui-cs/Terminal.Gui) 2.x
 - Git mediante procesos locales
 
 ---
@@ -155,20 +194,65 @@ dotnet run --project /ruta/a/pushwise/src/Pushwise
 
 Pushwise abrirá una interfaz terminal con la información del repositorio y las acciones disponibles.
 
+### Probarlo sin riesgo
+
+Puedes practicar con un repositorio de prueba y un "remoto" local, sin tocar GitHub ni tus proyectos:
+
+```bash
+git init --bare -b main /tmp/remoto.git
+git init -b main /tmp/prueba
+cd /tmp/prueba
+git remote add origin /tmp/remoto.git
+echo hola > a.txt
+dotnet run --project /ruta/a/pushwise/src/Pushwise
+```
+
+Para ver el bloqueo de push por ir atrás del remoto, simula a otra persona que sube un commit:
+
+```bash
+git clone /tmp/remoto.git /tmp/otro
+cd /tmp/otro
+echo "cambio" > b.txt
+git add b.txt
+git commit -m "Commit desde el otro clon"
+git push
+```
+
+Después vuelve a `/tmp/prueba`, abre Pushwise y pulsa `p`.
+
+---
+
+## Estructura del proyecto
+
+```text
+src/Pushwise/
+├── Program.cs          Punto de entrada
+├── Git/                Ejecuta git y traduce acciones a comandos
+│   ├── GitRunner.cs
+│   ├── GitService.cs
+│   └── RepoStatus.cs
+├── Rules/              Reglas que leen el estado y generan consejos
+│   └── Advisor.cs
+└── UI/                 Pantalla (Terminal.Gui)
+    └── MainWindow.cs
+```
+
+La lógica de Git y las reglas no dependen de la interfaz, para poder probarlas y evolucionarlas por separado.
+
 ---
 
 ## Acciones previstas
 
 Las siguientes funciones forman parte de la experiencia que se quiere construir:
 
-- [ ] Estado completo del repositorio.
+- [x] Estado del repositorio (rama, adelanto/atraso y archivos).
 - [ ] Explicación antes de ejecutar comandos.
-- [ ] Recomendaciones según el estado actual.
-- [ ] Advertencia antes de añadir archivos sensibles.
-- [ ] Comprobación de `.gitignore`.
-- [ ] Prevención de `git push` inseguro.
+- [x] Recomendaciones según el estado actual.
+- [x] Advertencia de archivos sensibles (`.env` en la raíz).
+- [x] Comprobación de `.gitignore` (para `.env`).
+- [x] Prevención de `git push` inseguro.
 - [ ] Asistente para `git init`.
-- [ ] Recordatorios antes de hacer `git push`.
+- [x] Recordatorios antes de hacer `git push`.
 - [ ] Explicación de ramas y cambios pendientes.
 - [ ] Ayuda para conflictos de merge.
 - [ ] Confirmaciones especiales para acciones destructivas.
@@ -191,19 +275,22 @@ Las siguientes funciones forman parte de la experiencia que se quiere construir:
 
 ### Seguridad
 
-- Detectar claves privadas y tokens.
+- Detectar claves privadas y tokens dentro de los archivos.
+- Vigilar `.env` y otros archivos sensibles en subcarpetas.
 - Comprobaciones personalizables para cada repositorio.
 - Confirmaciones específicas antes de operaciones destructivas.
 - Avisos antes de publicar archivos ignorados accidentalmente.
-- Análisis del estado del remoto antes de enviar commits.
 
 ### Automatización
 
-- Recordatorio automático de `git pull`.
 - Flujo guiado para crear ramas.
 - Combinación segura de sincronización y publicación.
 - Resolución básica de conflictos.
 - Plantillas para commits.
+
+### Distribución
+
+- Instalación como herramienta de .NET, para ejecutar solo `pushwise` desde cualquier carpeta.
 
 ### Personalización
 
@@ -239,6 +326,12 @@ Ideas, sugerencias y problemas pueden compartirse mediante:
 - Pull Requests.
 - Propuestas de nuevas comprobaciones de seguridad.
 - Mejora de las explicaciones educativas.
+
+---
+
+## Licencia
+
+Distribuido bajo la licencia MIT. Consulta el archivo [LICENSE](LICENSE) para más detalles.
 
 ---
 

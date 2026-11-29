@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Pushwise.Git;
 using Pushwise.Rules;
+using Pushwise.Learning;
 using Terminal.Gui.App;
 using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
@@ -12,23 +13,28 @@ public class MainWindow : Window
 {
     private readonly IApplication _app;
     private readonly GitService _git;
+    private const string FilesTitleText = "Archivos  ([x] = preparado para el commit)";
 
     private readonly Label _header = new() { X = 0, Y = 0, Width = Dim.Fill() };
     private readonly Label _advice = new() { X = 0, Y = 2, Width = Dim.Fill(), Height = 4 };
-    private readonly Label _filesTitle = new() { X = 0, Y = 6, Text = "Archivos  ([x] = preparado para el commit)" };
-    private readonly ListView _list = new() { X = 0, Y = 7, Width = Dim.Fill(), Height = Dim.Fill(3) };
+    private readonly Label _filesTitle = new() { X = 0, Y = 6, Text = FilesTitleText };
+    private readonly ListView _list = new() { X = 0, Y = 7, Width = Dim.Fill(), Height = Dim.Fill(4) };
     private readonly Label _message = new() { X = 0, Y = Pos.AnchorEnd(3), Width = Dim.Fill() };
     private readonly TextField _commitInput = new() { X = 0, Y = Pos.AnchorEnd(2), Width = Dim.Fill(), Visible = false };
+    private readonly Label _commandLine = new() { X = 0, Y = Pos.AnchorEnd(4), Width = Dim.Fill() };
     private readonly Label _help = new()
     {
         X = 0,
         Y = Pos.AnchorEnd(1),
         Width = Dim.Fill(),
-        Text = "[espacio] preparar  [c] commit  [f] fetch  [l] pull  [p] push  [i] arreglar .env  [r] refrescar  [q] salir"
+        Text = "[espacio] preparar  [c] commit  [f] fetch  [l] pull  [p] push  [i] .env  [h] ayuda  [r] refrescar  [q] salir"
     };
 
     private RepoStatus? _status;
     private List<(FileChange File, bool Staged)> _rows = new();
+
+    private Action? _pendingAction;   // acción que espera un "sí" o un "no"
+    private bool _helpMode;
 
     public MainWindow(IApplication app, string repoPath)
     {
@@ -36,7 +42,7 @@ public class MainWindow : Window
         _git = new GitService(repoPath);
 
         Title = "Pushwise";
-        Add(_header, _advice, _filesTitle, _list, _message, _commitInput, _help);
+        Add(_header, _advice, _filesTitle, _list, _commandLine, _message, _commitInput, _help);
 
         _app.Keyboard.KeyDown += OnApplicationKeyDown;
         _commitInput.KeyDown += OnCommitKeyDown;
@@ -109,6 +115,17 @@ public class MainWindow : Window
         _message.Text = result.Success
             ? okMessage
             : $"Error: {FirstLine(result.Error.Length > 0 ? result.Error : result.Output)}";
+        ShowCommand("Comando ejecutado", result.Command);
+    }
+
+    private void ShowCommand(string prefix, string command) =>
+        _commandLine.Text = string.IsNullOrEmpty(command) ? "" : $"{prefix}: {command}";
+
+    // Deja la pregunta en pantalla y espera [s] o [n].
+    private void Confirm(string question, Action onYes)
+    {
+        _pendingAction = onYes;
+        _message.Text = $"{question}   [s] sí   [n] no";
     }
 
     // ---------- Teclas ----------
@@ -118,16 +135,53 @@ public class MainWindow : Window
         // Mientras escribes el mensaje del commit, las letras son para el campo de texto.
         if (_commitInput.Visible) return;
 
-        if (key == Key.Space) ToggleStage();
-        else if (key == Key.C) StartCommit();
-        else if (key == Key.F) FetchRemote();
-        else if (key == Key.L) Pull();
-        else if (key == Key.P) Push();
-        else if (key == Key.R) { Refresh(); _message.Text = "Actualizado."; }
-        else if (key == Key.Q) _app.RequestStop();
-        else if (key == Key.I) FixEnv();
-        else return; // flechas y demás las maneja la lista
+        // Con una confirmación pendiente, solo cuentan [s] y [n].
+        if (_pendingAction is not null)
+        {
+            if (key == Key.S)
+            {
+                var onYes = _pendingAction;
+                _pendingAction = null;
+                onYes();
+            }
+            else if (key == Key.N)
+            {
+                _pendingAction = null;
+                _message.Text = "Cancelado. No se hizo ningún cambio.";
+                _commandLine.Text = "";
+            }
+            else return;
 
+            key.Handled = true;
+            return;
+        }
+
+        // En la ayuda solo se puede volver con [h] o salir; las flechas desplazan la lista.
+        if (_helpMode)
+        {
+            if (key == Key.H) ToggleHelp();
+            else if (key == Key.Q) _app.RequestStop();
+            else return;
+
+            key.Handled = true;
+            return;
+        }
+
+        Action? action = null;
+        if (key == Key.Space) action = ToggleStage;
+        else if (key == Key.C) action = StartCommit;
+        else if (key == Key.F) action = FetchRemote;
+        else if (key == Key.L) action = Pull;
+        else if (key == Key.P) action = Push;
+        else if (key == Key.I) action = FixEnv;
+        else if (key == Key.H) action = ToggleHelp;
+        else if (key == Key.R) action = () => { Refresh(); _message.Text = "Actualizado."; };
+        else if (key == Key.Q) action = () => _app.RequestStop();
+
+        if (action is null) return; // flechas y demás las maneja la lista
+
+        _commandLine.Text = ""; // que no quede un comando viejo junto a un mensaje nuevo
+        action();
         key.Handled = true;
     }
 
@@ -158,6 +212,21 @@ public class MainWindow : Window
         if (index < 0 || index >= _rows.Count) return;
 
         var (file, staged) = _rows[index];
+
+        // Confirmación 1: preparar un archivo que suele tener claves.
+        if (!staged && GitService.IsEnvFileName(Path.GetFileName(file.Path)))
+        {
+            ShowCommand("Se ejecutaría", $"git add -- {file.Path}");
+            Confirm($"⚠ {file.Path} suele contener claves o contraseñas. Mejor ignóralo con [i]. ¿Prepararlo igual?",
+                () => ApplyToggle(file, staged));
+            return;
+        }
+
+        ApplyToggle(file, staged);
+    }
+
+    private void ApplyToggle(FileChange file, bool staged)
+    {
         var result = staged ? _git.Unstage(file.Path) : _git.Stage(file.Path);
         Report(result, staged
             ? $"Quitado de la preparación: {file.Path}"
@@ -193,15 +262,14 @@ public class MainWindow : Window
 
     private void Push()
     {
-        //esto evita que se haga push de un archivo sensible que no esté en .gitignore
         Refresh();
         if (_status!.EnvIssues.Count > 0)
         {
             _message.Text = $"Push bloqueado: {_status.EnvIssues[0].File} no es seguro de subir. Pulsa [i] para arreglarlo.";
             return;
         }
-        // Sin un fetch previo, "atrás" puede estar desactualizado: Git solo sabe
-        // lo que vio la última vez que consultó el remoto.
+
+        // Sin un fetch previo, "atrás" puede estar desactualizado.
         var fetch = _git.Fetch();
         Refresh();
         if (!fetch.Success)
@@ -223,8 +291,17 @@ public class MainWindow : Window
             return;
         }
 
-        Report(_git.Push(s), "Push completado.");
-        Refresh();
+        // Confirmación 2: publicar es lo más difícil de deshacer.
+        var summary = s.HasUpstream
+            ? $"Vas a enviar {s.Ahead} commit(s) a {s.Upstream}"
+            : $"Vas a publicar la rama '{s.Branch}' en 'origin' por primera vez";
+
+        ShowCommand("Se ejecutará", _git.DescribePush(s));
+        Confirm($"{summary}. Otras personas podrán verlos. ¿Continuar?", () =>
+        {
+            Report(_git.Push(s), "Push completado.");
+            Refresh();
+        });
     }
 
     private void FixEnv()
@@ -241,5 +318,22 @@ public class MainWindow : Window
             ? $"{issue.File} ignorado y quitado del seguimiento. Haz commit para guardar el cambio."
             : $"{issue.File} agregado a .gitignore.");
         Refresh();
+    }
+
+    private void ToggleHelp()
+    {
+        _helpMode = !_helpMode;
+
+        if (_helpMode)
+        {
+            _filesTitle.Text = "Ayuda: ¿qué hace cada acción?   (flechas para desplazarte, [h] para volver)";
+            _list.SetSource(new ObservableCollection<string>(Explanations.HelpLines().ToList()));
+            _list.Value = 0;
+        }
+        else
+        {
+            _filesTitle.Text = FilesTitleText;
+            Refresh();
+        }
     }
 }

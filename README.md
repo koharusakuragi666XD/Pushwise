@@ -35,8 +35,6 @@ No tienes que abandonar Git ni volver a aprenderlo desde cero. Pushwise coloca u
 
 ![Interfaz principal de Pushwise mostrando el estado del repositorio, los archivos preparados y la barra de acciones](docs/screenshots/main-window.png)
 
-> Próximamente: explicación detallada de comandos y recomendaciones.
-
 ---
 
 ## Qué puede hacer hoy
@@ -55,12 +53,21 @@ No tienes que abandonar Git ni volver a aprenderlo desde cero. Pushwise coloca u
 | `c` | Crear un commit con los archivos preparados | `git commit -m` |
 | `f` | Consultar el remoto sin modificar tu trabajo | `git fetch` |
 | `l` | Traer los cambios del remoto | `git pull --ff-only` |
-| `p` | Publicar tus commits (con comprobaciones previas) | `git push` |
+| `p` | Publicar tus commits (con comprobaciones y confirmación) | `git push` |
 | `i` | Arreglar un archivo `.env` inseguro | ver más abajo |
+| `h` | Abrir o cerrar el panel de ayuda | |
 | `r` | Refrescar la pantalla | `git status` |
 | `q` | Salir | |
 
+Cuando Pushwise te hace una pregunta de confirmación, respondes con `s` (sí) o `n` (no). Mientras la pregunta está activa, el resto de teclas se ignoran a propósito.
+
 > `Esc` también cierra la aplicación (es el comportamiento por defecto de Terminal.Gui).
+
+### Aprender mientras lo usas
+
+- **El comando real, siempre a la vista.** Después de cada acción, Pushwise muestra el comando de Git que ejecutó (por ejemplo, `Comando ejecutado: git add -- a.txt`). Con el tiempo, aprendes Git sin darte cuenta.
+- **Panel de ayuda (`h`).** Explica cada acción: el comando, qué hace, cuándo conviene y qué riesgo tiene. Incluye un glosario de lo que ves en pantalla (`[x]`, "sin seguimiento", `↑`/`↓`, conflictos...). Te desplazas con las flechas y vuelves con `h`.
+- **El comando antes de confirmar.** En las acciones que piden confirmación, ves qué se va a ejecutar antes de decidir.
 
 ### Recomendar el siguiente paso
 
@@ -85,37 +92,35 @@ Un panel de consejos lee el estado del repositorio y te dice qué conviene hacer
 
   Se vigilan los archivos `.env` y `.env.*` de la raíz del repositorio. Los de ejemplo (`.env.example`, `.env.sample`, `.env.template`) se ignoran a propósito, porque esos sí se suben.
 
+### Confirmaciones, pocas y con criterio
+
+Demasiados "¿Estás seguro?" hacen que la gente los acepte sin leer. Por eso Pushwise solo pide confirmación cuando una acción es **difícil de deshacer** o involucra **datos sensibles**:
+
+- **Antes de un push.** Muestra cuántos commits envías, a dónde, y el comando exacto que se ejecutará.
+- **Al preparar un archivo `.env`.** Te recuerda que suele contener claves y te sugiere ignorarlo con `i` en lugar de prepararlo.
+
+El commit, el pull, preparar archivos normales y arreglar un `.env` no piden confirmación: son acciones locales o reversibles.
+
 ---
 
 ## Lo que viene
 
-### Guía contextual
+### Explicaciones contextuales
 
-Antes de ejecutar una operación, Pushwise intentará explicar:
-
-- Qué hace el comando.
-- Por qué puede ser necesario.
-- Qué riesgos tiene.
-- Qué debería revisar antes de continuar.
-
-### “What does this do?”
-
-Una explicación clara y breve para entender qué hace cada acción:
+Hoy el panel de ayuda (`h`) explica cada acción de forma general. La meta es que Pushwise explique la acción **que estás a punto de hacer**, con los riesgos específicos del estado actual de tu repositorio:
 
 ```text
 git push
-```
 
-```text
 Envía tus commits locales al repositorio remoto.
 
 Puede fallar si el remoto tiene cambios que todavía no tienes
 localmente. Primero conviene sincronizar el repositorio.
 ```
 
-### “What should I do?”
+### “What should I do?” más completo
 
-Hoy el panel de consejos ya cubre los casos más habituales. La meta es ampliarlo para que explique también situaciones confusas, como ramas divergidas o conflictos:
+El panel de consejos ya cubre los casos más habituales. La meta es ampliarlo para que explique también situaciones confusas, como ramas divergidas o conflictos:
 
 ```text
 Tu rama está detrás del remoto.
@@ -128,7 +133,7 @@ Haz git pull antes de publicar nuevos cambios.
 
 > 🚧 Pushwise se encuentra en una fase temprana de desarrollo.
 
-Ya existe una base funcional: estado del repositorio, preparación de archivos, commit, fetch, pull y push con comprobaciones de seguridad. Varias funciones importantes siguen en construcción. Este repositorio sirve también como espacio para probar la experiencia de una TUI más educativa y segura.
+Ya existe una base funcional: estado del repositorio, preparación de archivos, commit, fetch, pull y push con comprobaciones de seguridad, panel de ayuda y confirmaciones. Varias funciones importantes siguen en construcción. Este repositorio sirve también como espacio para probar la experiencia de una TUI más educativa y segura.
 
 ### Limitaciones conocidas
 
@@ -137,6 +142,7 @@ Ya existe una base funcional: estado del repositorio, preparación de archivos, 
 - **Las operaciones de red bloquean la pantalla.** Mientras corren `fetch`, `pull` o `push`, la interfaz no responde ni muestra un indicador de carga.
 - **Ramas divergidas.** Si tu rama y el remoto tienen commits distintos, Pushwise te avisa, pero todavía no te ayuda a resolverlo: por ahora toca hacerlo desde la terminal.
 - **Vigilancia de `.env` limitada a la raíz** del repositorio, y solo por nombre de archivo (no analiza el contenido de otros archivos).
+- **Mensajes largos.** En terminales muy angostas, las preguntas de confirmación pueden cortarse.
 
 ---
 
@@ -192,7 +198,7 @@ Desde una carpeta que sea un repositorio Git:
 dotnet run --project /ruta/a/pushwise/src/Pushwise
 ```
 
-Pushwise abrirá una interfaz terminal con la información del repositorio y las acciones disponibles.
+Pushwise abrirá una interfaz terminal con la información del repositorio y las acciones disponibles. Pulsa `h` en cualquier momento para ver la ayuda.
 
 ### Probarlo sin riesgo
 
@@ -220,6 +226,8 @@ git push
 
 Después vuelve a `/tmp/prueba`, abre Pushwise y pulsa `p`.
 
+Para ver la protección del `.env`, crea uno en `/tmp/prueba` (`echo CLAVE=1 > .env`), refresca con `r` y prueba a prepararlo con `espacio` o a publicar con `p`.
+
 ---
 
 ## Estructura del proyecto
@@ -233,11 +241,13 @@ src/Pushwise/
 │   └── RepoStatus.cs
 ├── Rules/              Reglas que leen el estado y generan consejos
 │   └── Advisor.cs
+├── Learning/           Textos educativos (ayuda y glosario), separados de la interfaz
+│   └── Explanations.cs
 └── UI/                 Pantalla (Terminal.Gui)
     └── MainWindow.cs
 ```
 
-La lógica de Git y las reglas no dependen de la interfaz, para poder probarlas y evolucionarlas por separado.
+La lógica de Git, las reglas y los textos educativos no dependen de la interfaz, para poder probarlos y evolucionarlos por separado.
 
 ---
 
@@ -246,11 +256,13 @@ La lógica de Git y las reglas no dependen de la interfaz, para poder probarlas 
 Las siguientes funciones forman parte de la experiencia que se quiere construir:
 
 - [x] Estado del repositorio (rama, adelanto/atraso y archivos).
-- [ ] Explicación antes de ejecutar comandos.
+- [x] Explicación de los comandos (panel de ayuda y comando visible).
+- [ ] Explicación contextual antes de cada acción.
 - [x] Recomendaciones según el estado actual.
 - [x] Advertencia de archivos sensibles (`.env` en la raíz).
 - [x] Comprobación de `.gitignore` (para `.env`).
 - [x] Prevención de `git push` inseguro.
+- [x] Confirmación antes de publicar y antes de preparar un `.env`.
 - [ ] Asistente para `git init`.
 - [x] Recordatorios antes de hacer `git push`.
 - [ ] Explicación de ramas y cambios pendientes.
@@ -270,7 +282,6 @@ Las siguientes funciones forman parte de la experiencia que se quiere construir:
 - Modo principiante con explicaciones ampliadas.
 - Modo avanzado con menos avisos.
 - Tutorial guiado dentro de la aplicación.
-- Glosario integrado de términos Git.
 - Simulador donde practicar acciones sin modificar el repositorio.
 
 ### Seguridad

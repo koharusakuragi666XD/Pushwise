@@ -88,15 +88,23 @@ public class GitService
     // en lugar de crear un merge sorpresa.
     public GitResult Pull() => _git.Run("pull", "--ff-only");
 
+    private static string[] PushArgs(RepoStatus status, string branch) =>
+    status.HasUpstream
+        ? ["push"]
+        : ["push", "--set-upstream", "origin", branch];
+
+    // El comando que se ejecutaría, para mostrarlo ANTES de confirmar.
+    public string DescribePush(RepoStatus status) =>
+        status.Branch is null
+            ? "git push"
+            : "git " + string.Join(' ', PushArgs(status, status.Branch));
+
     public GitResult Push(RepoStatus status)
     {
         if (status.Branch is null)
             return new GitResult(1, "", "Estás en HEAD desacoplado: cambia a una rama antes de hacer push.");
 
-        // Primera vez que se sube una rama: hay que decirle a dónde.
-        return status.HasUpstream
-            ? _git.Run("push")
-            : _git.Run("push", "--set-upstream", "origin", status.Branch);
+        return _git.Run(PushArgs(status, status.Branch));
     }
 
     private string? GetRoot()
@@ -106,7 +114,7 @@ public class GitService
     }
 
     // .env, .env.local, .env.production... pero no los de ejemplo, que sí se suben a propósito.
-    private static bool IsEnvFileName(string name) =>
+    public static bool IsEnvFileName(string name) =>
         (name == ".env" || name.StartsWith(".env."))
         && !name.EndsWith(".example")
         && !name.EndsWith(".sample")
@@ -163,9 +171,13 @@ public class GitService
             return new GitResult(1, "", $"No pude escribir .gitignore: {e.Message}");
         }
 
-        // Si ya estaba en seguimiento, hay que dejar de seguirlo. --cached NO borra el archivo de tu disco.
-        return issue.Problem == EnvProblem.Tracked
-            ? new GitRunner(root).Run("rm", "--cached", "--", issue.File)
-            : new GitResult(0, "", "");
+        // Si ya estaba en seguimiento, hay que dejar de seguirlo.
+        var gitignoreCommand = $"echo {issue.File} >> .gitignore";
+        if (issue.Problem != EnvProblem.Tracked)
+            return new GitResult(0, "", "", gitignoreCommand);
+
+        // --cached NO borra el archivo de tu disco: solo deja de seguirlo.
+        var removal = new GitRunner(root).Run("rm", "--cached", "--", issue.File);
+        return removal with { Command = $"{gitignoreCommand}  &&  {removal.Command}" };
     }
 }

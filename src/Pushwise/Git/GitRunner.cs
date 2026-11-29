@@ -3,7 +3,7 @@ using System.Diagnostics;
 
 namespace Pushwise.Git;
 
-public record GitResult(int ExitCode, string Output, string Error)
+public record GitResult(int ExitCode, string Output, string Error, string Command = "")
 {
     public bool Success => ExitCode == 0;
 }
@@ -19,6 +19,8 @@ public class GitRunner
 
     public GitResult Run(params string[] args)
     {
+        var command = "git " + string.Join(" ", args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
+
         var startInfo = new ProcessStartInfo("git")
         {
             WorkingDirectory = _workingDirectory,
@@ -46,11 +48,11 @@ public class GitRunner
             var error = process.StandardError.ReadToEndAsync();
             process.WaitForExit();
 
-            return new GitResult(process.ExitCode, output.Result, error.Result);
+            return new GitResult(process.ExitCode, output.Result, error.Result, command);
         }
         catch (Win32Exception)
         {
-            return new GitResult(-1, "", "No se encontró 'git'. ¿Está instalado y en el PATH?");
+            return new GitResult(-1, "", "No se encontró 'git'. ¿Está instalado y en el PATH?", command);
         }
     }
 }

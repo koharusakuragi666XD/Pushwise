@@ -21,6 +21,15 @@ public static class Explanations
             "Cuándo:   al terminar una unidad de trabajo con sentido.",
             "Riesgo:   bajo. Se puede corregir mientras no lo hayas publicado.",
         ]),
+        new("[d]  Ver diferencias de un archivo",
+        [
+            "Comando:  git diff -- <archivo>   o   git diff --cached -- <archivo>",
+            "Qué hace: muestra línea por línea qué se agregó (+) y qué se quitó (-).",
+            "          Sin --cached compara tu carpeta con lo preparado; con --cached,",
+            "          lo preparado con el último commit (lo que entraría al commit).",
+            "Cuándo:   antes de hacer commit, para revisar qué vas a guardar.",
+            "Riesgo:   ninguno. Solo lee.",
+        ]),
         new("[f]  Fetch (consultar el remoto)",
         [
             "Comando:  git fetch",
@@ -92,6 +101,16 @@ public static class Explanations
         [
             "↑ son commits tuyos que el remoto no tiene (falta hacer push).",
             "↓ son commits del remoto que tú no tienes (falta hacer pull).",
+        ]),
+        new("+ línea   - línea   (dentro de los cambios)",
+        [
+            "+ es una línea agregada. - es una línea eliminada.",
+            "Una línea modificada aparece como un - (la vieja) seguido de un + (la nueva).",
+        ]),
+        new("@@ -10,6 +10,8 @@",
+        [
+            "Indica dónde están los cambios: en la versión vieja desde la línea 10",
+            "(6 líneas), y en la nueva desde la línea 10 (8 líneas).",
         ]),
     ];
 

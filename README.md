@@ -51,6 +51,7 @@ No tienes que abandonar Git ni volver a aprenderlo desde cero. Pushwise coloca u
 | ----- | ------ | -------------------------- |
 | `espacio` | Preparar o quitar de la preparación el archivo seleccionado | `git add` / `git restore --staged` |
 | `c` | Crear un commit con los archivos preparados | `git commit -m` |
+| `d` | Ver los cambios línea por línea del archivo seleccionado | `git diff` / `git diff --cached` |
 | `f` | Consultar el remoto sin modificar tu trabajo | `git fetch` |
 | `l` | Traer los cambios del remoto | `git pull --ff-only` |
 | `p` | Publicar tus commits (con comprobaciones y confirmación) | `git push` |
@@ -63,10 +64,29 @@ Cuando Pushwise te hace una pregunta de confirmación, respondes con `s` (sí) o
 
 > `Esc` también cierra la aplicación (es el comportamiento por defecto de Terminal.Gui).
 
+### Revisar tus cambios antes de guardarlos
+
+Selecciona un archivo y pulsa `d` para ver exactamente qué cambió, línea por línea:
+
+```text
+@@ -1,3 +1,4 @@
+ linea 1
+-linea 2
++linea 2 cambiada
+ linea 3
++linea 4 nueva
+```
+
+- Las líneas con `+` son líneas **agregadas**, y las que empiezan con `-` son líneas **eliminadas**. Una línea modificada aparece como un `-` (la vieja) seguido de un `+` (la nueva).
+- Las marcas `@@` indican **dónde** en el archivo están los cambios.
+- El título muestra cuántas líneas se agregaron y cuántas se quitaron, y si estás viendo lo que **entrará en el commit** (archivos preparados) o cambios **aún sin preparar**.
+- Con un archivo **nuevo**, Pushwise muestra su contenido completo, porque Git todavía no lo conoce. Si el archivo está vacío, es binario o es una carpeta, te lo avisa en vez de mostrar basura.
+- Te desplazas con las flechas y vuelves con `d`. Mientras estás en esta vista, solo responden `d` y `q`, para evitar acciones por error.
+
 ### Aprender mientras lo usas
 
 - **El comando real, siempre a la vista.** Después de cada acción, Pushwise muestra el comando de Git que ejecutó (por ejemplo, `Comando ejecutado: git add -- a.txt`). Con el tiempo, aprendes Git sin darte cuenta.
-- **Panel de ayuda (`h`).** Explica cada acción: el comando, qué hace, cuándo conviene y qué riesgo tiene. Incluye un glosario de lo que ves en pantalla (`[x]`, "sin seguimiento", `↑`/`↓`, conflictos...). Te desplazas con las flechas y vuelves con `h`.
+- **Panel de ayuda (`h`).** Explica cada acción: el comando, qué hace, cuándo conviene y qué riesgo tiene. Incluye un glosario de lo que ves en pantalla (`[x]`, "sin seguimiento", `↑`/`↓`, `+`/`-`, conflictos...). Te desplazas con las flechas y vuelves con `h`.
 - **El comando antes de confirmar.** En las acciones que piden confirmación, ves qué se va a ejecutar antes de decidir.
 
 ### Recomendar el siguiente paso
@@ -75,7 +95,7 @@ Un panel de consejos lee el estado del repositorio y te dice qué conviene hacer
 
 ```text
 ⚠ Tu rama va 2 commits atrás del remoto. Haz pull [l] antes de hacer push.
-• Tienes 1 archivo(s) preparados. Haz commit [c] para guardarlos en el historial.
+• Tienes 1 archivo(s) preparados. Revísalos con [d] y haz commit [c] para guardarlos en el historial.
 • Esta rama aún no está en el remoto. Tu primer push la publicará.
 ```
 
@@ -105,6 +125,15 @@ El commit, el pull, preparar archivos normales y arreglar un `.env` no piden con
 
 ## Lo que viene
 
+### Visor de cambios más cómodo
+
+El visor de cambios actual funciona con texto plano. La meta es acercarlo a las herramientas de revisión de código modernas:
+
+- Colores: fondo verde para líneas agregadas y rojo para eliminadas.
+- Números de línea.
+- Vista en dos columnas, con lo viejo a la izquierda y lo nuevo a la derecha.
+- Búsqueda dentro de los cambios, con las coincidencias resaltadas.
+
 ### Explicaciones contextuales
 
 Hoy el panel de ayuda (`h`) explica cada acción de forma general. La meta es que Pushwise explique la acción **que estás a punto de hacer**, con los riesgos específicos del estado actual de tu repositorio:
@@ -133,7 +162,7 @@ Haz git pull antes de publicar nuevos cambios.
 
 > 🚧 Pushwise se encuentra en una fase temprana de desarrollo.
 
-Ya existe una base funcional: estado del repositorio, preparación de archivos, commit, fetch, pull y push con comprobaciones de seguridad, panel de ayuda y confirmaciones. Varias funciones importantes siguen en construcción. Este repositorio sirve también como espacio para probar la experiencia de una TUI más educativa y segura.
+Ya existe una base funcional: estado del repositorio, preparación de archivos, commit, visor de cambios, fetch, pull y push con comprobaciones de seguridad, panel de ayuda y confirmaciones. Varias funciones importantes siguen en construcción. Este repositorio sirve también como espacio para probar la experiencia de una TUI más educativa y segura.
 
 ### Limitaciones conocidas
 
@@ -142,7 +171,8 @@ Ya existe una base funcional: estado del repositorio, preparación de archivos, 
 - **Las operaciones de red bloquean la pantalla.** Mientras corren `fetch`, `pull` o `push`, la interfaz no responde ni muestra un indicador de carga.
 - **Ramas divergidas.** Si tu rama y el remoto tienen commits distintos, Pushwise te avisa, pero todavía no te ayuda a resolverlo: por ahora toca hacerlo desde la terminal.
 - **Vigilancia de `.env` limitada a la raíz** del repositorio, y solo por nombre de archivo (no analiza el contenido de otros archivos).
-- **Mensajes largos.** En terminales muy angostas, las preguntas de confirmación pueden cortarse.
+- **Mensajes largos.** En terminales muy angostas, las preguntas de confirmación y las líneas del visor de cambios pueden cortarse.
+- **Cambios muy grandes.** El visor muestra como máximo 2000 líneas por archivo y avisa de cuántas quedan fuera. Los archivos nuevos de más de 1 MB no se muestran.
 
 ---
 
@@ -228,6 +258,8 @@ Después vuelve a `/tmp/prueba`, abre Pushwise y pulsa `p`.
 
 Para ver la protección del `.env`, crea uno en `/tmp/prueba` (`echo CLAVE=1 > .env`), refresca con `r` y prueba a prepararlo con `espacio` o a publicar con `p`.
 
+Para probar el visor de cambios, haz un primer commit con `a.txt`, modifícalo (`printf 'linea 1\nlinea 2 cambiada\n' > a.txt`), abre Pushwise, selecciónalo y pulsa `d`.
+
 ---
 
 ## Estructura del proyecto
@@ -238,7 +270,8 @@ src/Pushwise/
 ├── Git/                Ejecuta git y traduce acciones a comandos
 │   ├── GitRunner.cs
 │   ├── GitService.cs
-│   └── RepoStatus.cs
+│   ├── RepoStatus.cs
+│   └── FileDiff.cs
 ├── Rules/              Reglas que leen el estado y generan consejos
 │   └── Advisor.cs
 ├── Learning/           Textos educativos (ayuda y glosario), separados de la interfaz
@@ -263,6 +296,8 @@ Las siguientes funciones forman parte de la experiencia que se quiere construir:
 - [x] Comprobación de `.gitignore` (para `.env`).
 - [x] Prevención de `git push` inseguro.
 - [x] Confirmación antes de publicar y antes de preparar un `.env`.
+- [x] Visor de cambios de cada archivo.
+- [ ] Visor de cambios con colores, números de línea, dos columnas y búsqueda.
 - [ ] Asistente para `git init`.
 - [x] Recordatorios antes de hacer `git push`.
 - [ ] Explicación de ramas y cambios pendientes.

@@ -27,7 +27,7 @@ public class MainWindow : Window
         X = 0,
         Y = Pos.AnchorEnd(1),
         Width = Dim.Fill(),
-        Text = "[espacio] preparar  [c] commit  [f] fetch  [l] pull  [p] push  [i] .env  [h] ayuda  [r] refrescar  [q] salir"
+        Text = "[espacio] preparar  [c] commit  [d] cambios  [f] fetch  [l] pull  [p] push  [i] .env  [h] ayuda  [r] refrescar  [q] salir"
     };
 
     private RepoStatus? _status;
@@ -35,6 +35,8 @@ public class MainWindow : Window
 
     private Action? _pendingAction;   // acción que espera un "sí" o un "no"
     private bool _helpMode;
+    private bool _diffMode;
+    private int _savedIndex;   // para recordar qué archivo estabas mirando al volver
 
     public MainWindow(IApplication app, string repoPath)
     {
@@ -166,6 +168,16 @@ public class MainWindow : Window
             key.Handled = true;
             return;
         }
+        // En la vista de cambios solo se puede volver con [d] o salir; las flechas desplazan la lista.
+        if (_diffMode)
+        {
+            if (key == Key.D) LeaveDiff();
+            else if (key == Key.Q) _app.RequestStop();
+            else return;
+
+            key.Handled = true;
+            return;
+        }
 
         Action? action = null;
         if (key == Key.Space) action = ToggleStage;
@@ -177,6 +189,7 @@ public class MainWindow : Window
         else if (key == Key.H) action = ToggleHelp;
         else if (key == Key.R) action = () => { Refresh(); _message.Text = "Actualizado."; };
         else if (key == Key.Q) action = () => _app.RequestStop();
+        else if (key == Key.D) action = ShowDiff;
 
         if (action is null) return; // flechas y demás las maneja la lista
 
@@ -326,6 +339,7 @@ public class MainWindow : Window
 
         if (_helpMode)
         {
+            _savedIndex = _list.Value ?? 0;
             _filesTitle.Text = "Ayuda: ¿qué hace cada acción?   (flechas para desplazarte, [h] para volver)";
             _list.SetSource(new ObservableCollection<string>(Explanations.HelpLines().ToList()));
             _list.Value = 0;
@@ -334,6 +348,42 @@ public class MainWindow : Window
         {
             _filesTitle.Text = FilesTitleText;
             Refresh();
+            _list.Value = Math.Min(_savedIndex, Math.Max(_rows.Count - 1, 0));
         }
+    }
+    // Permite ver los cambios de un archivo línea por línea, con + y - y la ubicación en el archivo.
+    private void ShowDiff()
+    {
+        var index = _list.Value ?? -1;
+        if (index < 0 || index >= _rows.Count)
+        {
+            _message.Text = "Selecciona un archivo de la lista para ver sus cambios.";
+            return;
+        }
+
+        var (file, staged) = _rows[index];
+        var diff = _git.GetDiff(file, staged);
+
+        _savedIndex = index;
+        _diffMode = true;
+
+        var where = staged ? "lo que entrará en el commit" : "aún sin preparar";
+        _filesTitle.Text = $"Cambios en {file.Path}  (+{diff.Added} −{diff.Removed})  [{where}]  [d] volver";
+        _commandLine.Text = diff.Description;
+        _message.Text = "+ línea agregada    - línea eliminada    @@ ubicación en el archivo";
+
+        _list.SetSource(new ObservableCollection<string>(diff.Lines.ToList()));
+        _list.Value = 0;
+    }
+    // Deja la lista de cambios y vuelve a la lista de archivos.
+    private void LeaveDiff()
+    {
+        _diffMode = false;
+        _filesTitle.Text = FilesTitleText;
+        _commandLine.Text = "";
+        _message.Text = "";
+
+        Refresh();
+        _list.Value = Math.Min(_savedIndex, Math.Max(_rows.Count - 1, 0));
     }
 }

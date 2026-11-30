@@ -1,6 +1,6 @@
 namespace Pushwise.Git;
 
-public enum EnvProblem { Tracked, NotIgnored}
+public enum EnvProblem { Tracked, NotIgnored }
 
 public record EnvIssue(string File, EnvProblem Problem);
 

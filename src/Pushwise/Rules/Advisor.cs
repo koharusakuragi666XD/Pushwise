@@ -42,12 +42,6 @@ public static class Advisor
             advice.Add(new(AdviceLevel.Info,
                 "Esta rama aún no está en el remoto. Tu primer push la publicará."));
         }
-
-        var staged = s.Staged.Count();
-        if (staged > 0)
-            advice.Add(new(AdviceLevel.Info,
-                $"Tienes {staged} archivo(s) preparados. Haz commit [c] para guardarlos en el historial."));
-
         if (s.Unstaged.Any())
             advice.Add(new(AdviceLevel.Info,
                 "Hay cambios sin preparar. Selecciona un archivo y pulsa [espacio] para incluirlo en el próximo commit."));

@@ -1,7 +1,8 @@
 using System.Collections.ObjectModel;
+using System.Text;
 using Pushwise.Git;
-using Pushwise.Rules;
 using Pushwise.Learning;
+using Pushwise.Rules;
 using Terminal.Gui.App;
 using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
@@ -11,23 +12,29 @@ namespace Pushwise.UI;
 
 public class MainWindow : Window
 {
+    private const string FilesTitleText = "Archivos  ([x] = preparado para el commit)";
+    private const string DefaultHelpText =
+        "[espacio] preparar  [c] commit  [d] cambios  [f] fetch  [l] pull  [p] push  [i] .env  [h] ayuda  [r] refrescar  [q] salir";
+    private const string DiffHelpText =
+        "[d] volver  [v] dos columnas/unificada  [/] buscar  [n] siguiente  [p] anterior  [flechas] moverse  [q] salir";
+
     private readonly IApplication _app;
     private readonly GitService _git;
-    private const string FilesTitleText = "Archivos  ([x] = preparado para el commit)";
 
     private readonly Label _header = new() { X = 0, Y = 0, Width = Dim.Fill() };
     private readonly Label _advice = new() { X = 0, Y = 2, Width = Dim.Fill(), Height = 4 };
     private readonly Label _filesTitle = new() { X = 0, Y = 6, Text = FilesTitleText };
     private readonly ListView _list = new() { X = 0, Y = 7, Width = Dim.Fill(), Height = Dim.Fill(4) };
+    private readonly Label _commandLine = new() { X = 0, Y = Pos.AnchorEnd(4), Width = Dim.Fill() };
     private readonly Label _message = new() { X = 0, Y = Pos.AnchorEnd(3), Width = Dim.Fill() };
     private readonly TextField _commitInput = new() { X = 0, Y = Pos.AnchorEnd(2), Width = Dim.Fill(), Visible = false };
-    private readonly Label _commandLine = new() { X = 0, Y = Pos.AnchorEnd(4), Width = Dim.Fill() };
+    private readonly TextField _searchInput = new() { X = 0, Y = Pos.AnchorEnd(2), Width = Dim.Fill(), Visible = false };
     private readonly Label _help = new()
     {
         X = 0,
         Y = Pos.AnchorEnd(1),
         Width = Dim.Fill(),
-        Text = "[espacio] preparar  [c] commit  [d] cambios  [f] fetch  [l] pull  [p] push  [i] .env  [h] ayuda  [r] refrescar  [q] salir"
+        Text = DefaultHelpText
     };
 
     private RepoStatus? _status;
@@ -36,7 +43,15 @@ public class MainWindow : Window
     private Action? _pendingAction;   // acción que espera un "sí" o un "no"
     private bool _helpMode;
     private bool _diffMode;
-    private int _savedIndex;   // para recordar qué archivo estabas mirando al volver
+    private int _savedIndex;          // para recordar qué archivo estabas mirando al volver
+
+    // Estado de la vista de cambios
+    private FileDiff? _currentDiff;
+    private DiffListSource? _diffSource;
+    private string _diffHeading = "";
+    private bool _splitView;
+    private List<int> _matches = new();
+    private int _matchPos = -1;
 
     public MainWindow(IApplication app, string repoPath)
     {
@@ -44,10 +59,11 @@ public class MainWindow : Window
         _git = new GitService(repoPath);
 
         Title = "Pushwise";
-        Add(_header, _advice, _filesTitle, _list, _commandLine, _message, _commitInput, _help);
+        Add(_header, _advice, _filesTitle, _list, _commandLine, _message, _commitInput, _searchInput, _help);
 
         _app.Keyboard.KeyDown += OnApplicationKeyDown;
         _commitInput.KeyDown += OnCommitKeyDown;
+        _searchInput.KeyDown += OnSearchKeyDown;
 
         Refresh();
     }
@@ -134,8 +150,8 @@ public class MainWindow : Window
 
     private void OnApplicationKeyDown(object? sender, Key key)
     {
-        // Mientras escribes el mensaje del commit, las letras son para el campo de texto.
-        if (_commitInput.Visible) return;
+        // Mientras escribes un mensaje (commit o búsqueda), las letras son para el campo de texto.
+        if (_commitInput.Visible || _searchInput.Visible) return;
 
         // Con una confirmación pendiente, solo cuentan [s] y [n].
         if (_pendingAction is not null)
@@ -168,10 +184,15 @@ public class MainWindow : Window
             key.Handled = true;
             return;
         }
-        // En la vista de cambios solo se puede volver con [d] o salir; las flechas desplazan la lista.
+
+        // En la vista de cambios hay teclas propias; las flechas desplazan la lista.
         if (_diffMode)
         {
             if (key == Key.D) LeaveDiff();
+            else if (key == Key.V) ToggleSplit();
+            else if (IsSlash(key) || key == Key.S) StartSearch();
+            else if (key == Key.N) JumpToMatch(+1);
+            else if (key == Key.P) JumpToMatch(-1);
             else if (key == Key.Q) _app.RequestStop();
             else return;
 
@@ -182,6 +203,7 @@ public class MainWindow : Window
         Action? action = null;
         if (key == Key.Space) action = ToggleStage;
         else if (key == Key.C) action = StartCommit;
+        else if (key == Key.D) action = ShowDiff;
         else if (key == Key.F) action = FetchRemote;
         else if (key == Key.L) action = Pull;
         else if (key == Key.P) action = Push;
@@ -189,7 +211,6 @@ public class MainWindow : Window
         else if (key == Key.H) action = ToggleHelp;
         else if (key == Key.R) action = () => { Refresh(); _message.Text = "Actualizado."; };
         else if (key == Key.Q) action = () => _app.RequestStop();
-        else if (key == Key.D) action = ShowDiff;
 
         if (action is null) return; // flechas y demás las maneja la lista
 
@@ -197,6 +218,9 @@ public class MainWindow : Window
         action();
         key.Handled = true;
     }
+
+    // "/" depende del teclado, así que se compara por el carácter que produce.
+    private static bool IsSlash(Key key) => key.AsRune == new Rune('/');
 
     private void OnCommitKeyDown(object? sender, Key key)
     {
@@ -215,6 +239,19 @@ public class MainWindow : Window
 
         Report(_git.Commit(text), $"Commit creado: {text}");
         Refresh();
+    }
+
+    private void OnSearchKeyDown(object? sender, Key key)
+    {
+        if (key != Key.Enter) return;
+        key.Handled = true;
+
+        var term = _searchInput.Text;
+        _searchInput.Visible = false;
+        _list.SetFocus();
+
+        if (string.IsNullOrWhiteSpace(term)) ClearSearch();
+        else RunSearch(term);
     }
 
     // ---------- Acciones ----------
@@ -351,7 +388,10 @@ public class MainWindow : Window
             _list.Value = Math.Min(_savedIndex, Math.Max(_rows.Count - 1, 0));
         }
     }
-    // Permite ver los cambios de un archivo línea por línea, con + y - y la ubicación en el archivo.
+
+    // ---------- Vista de cambios ----------
+
+    // Permite ver los cambios de un archivo línea por línea, con colores, números y búsqueda.
     private void ShowDiff()
     {
         var index = _list.Value ?? -1;
@@ -362,28 +402,126 @@ public class MainWindow : Window
         }
 
         var (file, staged) = _rows[index];
-        var diff = _git.GetDiff(file, staged);
-
+        _currentDiff = _git.GetDiff(file, staged);
         _savedIndex = index;
         _diffMode = true;
 
         var where = staged ? "lo que entrará en el commit" : "aún sin preparar";
-        _filesTitle.Text = $"Cambios en {file.Path}  (+{diff.Added} −{diff.Removed})  [{where}]  [d] volver";
-        _commandLine.Text = diff.Description;
-        _message.Text = "+ línea agregada    - línea eliminada    @@ ubicación en el archivo";
+        _diffHeading = $"{file.Path}  (+{_currentDiff.Added} −{_currentDiff.Removed})  [{where}]";
 
-        _list.SetSource(new ObservableCollection<string>(diff.Lines.ToList()));
-        _list.Value = 0;
+        _commandLine.Text = _currentDiff.Description;
+        _help.Text = DiffHelpText;
+
+        ApplyDiffSource(null);
+        _message.Text = "+ línea agregada    - línea eliminada    @@ ubicación en el archivo";
     }
-    // Deja la lista de cambios y vuelve a la lista de archivos.
+
+    // Deja la vista de cambios y vuelve a la lista de archivos.
     private void LeaveDiff()
     {
         _diffMode = false;
+        _diffSource = null;
+        _currentDiff = null;
+        _matches = new();
+        _matchPos = -1;
+
         _filesTitle.Text = FilesTitleText;
+        _help.Text = DefaultHelpText;
         _commandLine.Text = "";
         _message.Text = "";
 
         Refresh();
         _list.Value = Math.Min(_savedIndex, Math.Max(_rows.Count - 1, 0));
+    }
+
+    private void ApplyDiffSource(string? term)
+    {
+        _diffSource = new DiffListSource(_currentDiff!.Rows, _splitView) { SearchTerm = term };
+        _list.Source = _diffSource;
+        _list.Value = 0;
+
+        _matches = term is null ? new() : _diffSource.FindMatches(term);
+        _matchPos = -1;
+
+        _filesTitle.Text = $"Cambios en {_diffHeading}  ·  vista {(_splitView ? "dividida" : "unificada")}";
+    }
+
+    private void ToggleSplit()
+    {
+        if (_currentDiff is null) return;
+
+        if (!_splitView && _list.Frame.Width < 90)
+        {
+            _message.Text = "Para ver dos columnas necesitas una terminal de al menos 90 columnas de ancho.";
+            return;
+        }
+
+        _splitView = !_splitView;
+        var term = _diffSource?.SearchTerm;
+        ApplyDiffSource(term);
+
+        if (term is not null)
+            _message.Text = $"Búsqueda \"{term}\": {_matches.Count} coincidencia(s).  [n] siguiente  [p] anterior";
+    }
+
+    // ---------- Búsqueda dentro de los cambios ----------
+
+    private void StartSearch()
+    {
+        if (_diffSource is null) return;
+
+        _message.Text = "Buscar en los cambios (Enter confirma, vacío borra la búsqueda):";
+        _searchInput.Text = "";
+        _searchInput.Visible = true;
+        _searchInput.SetFocus();
+    }
+
+    private void RunSearch(string term)
+    {
+        if (_diffSource is null) return;
+
+        _diffSource.SearchTerm = term;
+        _matches = _diffSource.FindMatches(term);
+        _matchPos = -1;
+        _list.SetNeedsDraw();
+
+        if (_matches.Count == 0)
+        {
+            _message.Text = $"No encontré \"{term}\" en estos cambios.";
+            return;
+        }
+
+        // Empieza por la primera coincidencia a partir de donde estás.
+        var current = _list.Value ?? 0;
+        _matchPos = _matches.FindIndex(i => i >= current);
+        if (_matchPos < 0) _matchPos = 0;
+        GoToMatch();
+    }
+
+    private void ClearSearch()
+    {
+        if (_diffSource is not null) _diffSource.SearchTerm = null;
+        _matches = new();
+        _matchPos = -1;
+        _list.SetNeedsDraw();
+        _message.Text = "Búsqueda borrada.";
+    }
+
+    private void JumpToMatch(int direction)
+    {
+        if (_matches.Count == 0)
+        {
+            _message.Text = "No hay una búsqueda activa. Pulsa [/] para buscar.";
+            return;
+        }
+
+        _matchPos = (_matchPos + direction + _matches.Count) % _matches.Count;
+        GoToMatch();
+    }
+
+    private void GoToMatch()
+    {
+        _list.Value = _matches[_matchPos];
+        _message.Text = $"Coincidencia {_matchPos + 1} de {_matches.Count}   [n] siguiente  [p] anterior  [/] nueva búsqueda";
     }
 }

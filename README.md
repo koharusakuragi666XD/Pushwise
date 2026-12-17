@@ -35,6 +35,14 @@ No tienes que abandonar Git ni volver a aprenderlo desde cero. Pushwise coloca u
 
 ![Interfaz principal de Pushwise mostrando el estado del repositorio, los archivos preparados y la barra de acciones](docs/screenshots/main-window.png)
 
+### Visor de cambios: vista unificada
+
+![Visor de cambios en vista unificada, con líneas agregadas en verde, eliminadas en rojo y números de línea](docs/screenshots/visor1.jpeg)
+
+### Visor de cambios: vista de dos columnas
+
+![Visor de cambios en dos columnas, con la versión anterior a la izquierda y la nueva a la derecha](docs/screenshots/visor2.jpeg)
+
 ---
 
 ## Qué puede hacer hoy
@@ -49,7 +57,7 @@ No tienes que abandonar Git ni volver a aprenderlo desde cero. Pushwise coloca u
 
 | Tecla | Acción | Comando de Git equivalente |
 | ----- | ------ | -------------------------- |
-| `espacio` | Preparar o quitar de la preparación el archivo seleccionado | `git add` / `git restore --staged` |
+| `espacio` | Preparar o quitar de la preparación el archivo seleccionado | `git add` / `git restore --staged` (sin commits: `git rm --cached`) |
 | `c` | Crear un commit con los archivos preparados | `git commit -m` |
 | `d` | Ver los cambios línea por línea del archivo seleccionado | `git diff` / `git diff --cached` |
 | `f` | Consultar el remoto sin modificar tu trabajo | `git fetch` |
@@ -66,22 +74,34 @@ Cuando Pushwise te hace una pregunta de confirmación, respondes con `s` (sí) o
 
 ### Revisar tus cambios antes de guardarlos
 
-Selecciona un archivo y pulsa `d` para ver exactamente qué cambió, línea por línea:
+Selecciona un archivo y pulsa `d` para ver exactamente qué cambió:
 
 ```text
-@@ -1,3 +1,4 @@
- linea 1
--linea 2
-+linea 2 cambiada
- linea 3
-+linea 4 nueva
+@@ -1,6 +1,6 @@
+  1
+  2
+  3 -
+  3 +  tres cambiado
+  4
 ```
 
-- Las líneas con `+` son líneas **agregadas**, y las que empiezan con `-` son líneas **eliminadas**. Una línea modificada aparece como un `-` (la vieja) seguido de un `+` (la nueva).
-- Las marcas `@@` indican **dónde** en el archivo están los cambios.
-- El título muestra cuántas líneas se agregaron y cuántas se quitaron, y si estás viendo lo que **entrará en el commit** (archivos preparados) o cambios **aún sin preparar**.
-- Con un archivo **nuevo**, Pushwise muestra su contenido completo, porque Git todavía no lo conoce. Si el archivo está vacío, es binario o es una carpeta, te lo avisa en vez de mostrar basura.
-- Te desplazas con las flechas y vuelves con `d`. Mientras estás en esta vista, solo responden `d` y `q`, para evitar acciones por error.
+- **Colores.** Las líneas agregadas llevan fondo verde y las eliminadas, rojo. Las cabeceras `@@`, que indican **dónde** en el archivo están los cambios, aparecen en una barra gris.
+- **Números de línea** junto a cada marcador `+` (línea agregada) o `-` (línea eliminada). Una línea modificada aparece como un `-` (la vieja) seguido de un `+` (la nueva).
+- **Dos vistas.** La vista *unificada* muestra todo en una columna. Con `v` cambias a la vista de *dos columnas*: lo anterior a la izquierda y lo nuevo a la derecha, con cada línea eliminada frente a su reemplazo. Esta vista necesita una terminal de al menos 90 columnas; si no cabe, Pushwise te avisa.
+- **Búsqueda.** Pulsa `/`, escribe lo que buscas y Enter. Las coincidencias se resaltan en amarillo, el mensaje te dice cuántas hay (por ejemplo, "Coincidencia 1 de 2") y saltas entre ellas con `n` (siguiente) y `p` (anterior). Si dejas la búsqueda vacía y pulsas Enter, se borra. La búsqueda se conserva al cambiar de vista.
+- **Contexto.** El título muestra cuántas líneas se agregaron y cuántas se quitaron, y si estás viendo lo que **entrará en el commit** (archivos preparados) o cambios **aún sin preparar**.
+- **Archivos nuevos.** Git todavía no los conoce, así que Pushwise muestra su contenido completo como líneas agregadas. Si el archivo está vacío, es binario o es una carpeta, te lo avisa en vez de mostrar basura.
+
+Mientras estás en esta vista, solo responden sus propias teclas, para evitar acciones por error:
+
+| Tecla | Acción |
+| ----- | ------ |
+| `d` | Volver a la lista de archivos |
+| `v` | Alternar entre vista unificada y de dos columnas |
+| `/` | Buscar (también funciona `s`) |
+| `n` / `p` | Ir a la coincidencia siguiente o anterior |
+| flechas | Desplazarte |
+| `q` | Salir |
 
 ### Aprender mientras lo usas
 
@@ -125,15 +145,6 @@ El commit, el pull, preparar archivos normales y arreglar un `.env` no piden con
 
 ## Lo que viene
 
-### Visor de cambios más cómodo
-
-El visor de cambios actual funciona con texto plano. La meta es acercarlo a las herramientas de revisión de código modernas:
-
-- Colores: fondo verde para líneas agregadas y rojo para eliminadas.
-- Números de línea.
-- Vista en dos columnas, con lo viejo a la izquierda y lo nuevo a la derecha.
-- Búsqueda dentro de los cambios, con las coincidencias resaltadas.
-
 ### Explicaciones contextuales
 
 Hoy el panel de ayuda (`h`) explica cada acción de forma general. La meta es que Pushwise explique la acción **que estás a punto de hacer**, con los riesgos específicos del estado actual de tu repositorio:
@@ -162,7 +173,7 @@ Haz git pull antes de publicar nuevos cambios.
 
 > 🚧 Pushwise se encuentra en una fase temprana de desarrollo.
 
-Ya existe una base funcional: estado del repositorio, preparación de archivos, commit, visor de cambios, fetch, pull y push con comprobaciones de seguridad, panel de ayuda y confirmaciones. Varias funciones importantes siguen en construcción. Este repositorio sirve también como espacio para probar la experiencia de una TUI más educativa y segura.
+Ya existe una base funcional: estado del repositorio, preparación de archivos, commit, visor de cambios con colores, dos columnas y búsqueda, fetch, pull y push con comprobaciones de seguridad, panel de ayuda y confirmaciones. Varias funciones importantes siguen en construcción. Este repositorio sirve también como espacio para probar la experiencia de una TUI más educativa y segura.
 
 ### Limitaciones conocidas
 
@@ -171,8 +182,9 @@ Ya existe una base funcional: estado del repositorio, preparación de archivos, 
 - **Las operaciones de red bloquean la pantalla.** Mientras corren `fetch`, `pull` o `push`, la interfaz no responde ni muestra un indicador de carga.
 - **Ramas divergidas.** Si tu rama y el remoto tienen commits distintos, Pushwise te avisa, pero todavía no te ayuda a resolverlo: por ahora toca hacerlo desde la terminal.
 - **Vigilancia de `.env` limitada a la raíz** del repositorio, y solo por nombre de archivo (no analiza el contenido de otros archivos).
-- **Mensajes largos.** En terminales muy angostas, las preguntas de confirmación y las líneas del visor de cambios pueden cortarse.
-- **Cambios muy grandes.** El visor muestra como máximo 2000 líneas por archivo y avisa de cuántas quedan fuera. Los archivos nuevos de más de 1 MB no se muestran.
+- **Colores.** El visor de cambios usa color de 24 bits, así que depende de que tu terminal lo soporte. En la fila seleccionada se usa el color de selección, y por eso no se resaltan las coincidencias de la búsqueda en esa fila.
+- **Líneas largas.** En el visor de cambios y en las preguntas de confirmación, el texto más largo que la pantalla se corta: todavía no hay desplazamiento horizontal.
+- **Cambios muy grandes.** El visor muestra como máximo 3000 filas por archivo y avisa de cuántas quedan fuera. Los archivos nuevos de más de 1 MB no se muestran.
 
 ---
 
@@ -191,6 +203,7 @@ Antes de usar Pushwise necesitas:
 
 - .NET SDK 10
 - Git instalado y disponible en el `PATH`
+- Una terminal con color de 24 bits (casi todas las modernas) para ver bien el visor de cambios
 
 Puedes comprobar que Git está disponible con:
 
@@ -238,16 +251,22 @@ Puedes practicar con un repositorio de prueba y un "remoto" local, sin tocar Git
 git init --bare -b main /tmp/remoto.git
 git init -b main /tmp/prueba
 cd /tmp/prueba
+git config user.name "Prueba"            # identidad solo para este repositorio de prueba
+git config user.email "prueba@example.com"
 git remote add origin /tmp/remoto.git
 echo hola > a.txt
 dotnet run --project /ruta/a/pushwise/src/Pushwise
 ```
+
+Primero crea la rama remota y configura su seguimiento para poder reproducir el bloqueo más adelante. En Pushwise, selecciona `a.txt` y pulsa `espacio`, luego `c` y escribe un mensaje de commit. Después pulsa `p`, confirma con `s` y, cuando veas `Push completado`, sal con `q`.
 
 Para ver el bloqueo de push por ir atrás del remoto, simula a otra persona que sube un commit:
 
 ```bash
 git clone /tmp/remoto.git /tmp/otro
 cd /tmp/otro
+git config user.name "Otra persona"
+git config user.email "otra@example.com"
 echo "cambio" > b.txt
 git add b.txt
 git commit -m "Commit desde el otro clon"
@@ -258,7 +277,19 @@ Después vuelve a `/tmp/prueba`, abre Pushwise y pulsa `p`.
 
 Para ver la protección del `.env`, crea uno en `/tmp/prueba` (`echo CLAVE=1 > .env`), refresca con `r` y prueba a prepararlo con `espacio` o a publicar con `p`.
 
-Para probar el visor de cambios, haz un primer commit con `a.txt`, modifícalo (`printf 'linea 1\nlinea 2 cambiada\n' > a.txt`), abre Pushwise, selecciónalo y pulsa `d`.
+Para probar el visor de cambios, crea un archivo con dos zonas de cambios separadas:
+
+```bash
+cd /tmp/prueba
+seq 1 40 > numeros.txt
+git add numeros.txt
+git commit -m "Agrega numeros"
+sed -i '3s/.*/tres cambiado/;35s/.*/treinta y cinco cambiado/' numeros.txt
+printf 'extra 1\nextra 2\n' >> numeros.txt
+dotnet run --project /ruta/a/pushwise/src/Pushwise
+```
+
+Selecciona `numeros.txt` y pulsa `d`. Prueba `v` para alternar a dos columnas, `/` con la palabra `cambiado`, y `n` y `p` para saltar entre coincidencias.
 
 ---
 
@@ -266,21 +297,25 @@ Para probar el visor de cambios, haz un primer commit con `a.txt`, modifícalo (
 
 ```text
 src/Pushwise/
-├── Program.cs          Punto de entrada
-├── Git/                Ejecuta git y traduce acciones a comandos
+├── Program.cs              Punto de entrada
+├── Git/                    Ejecuta git y traduce acciones a comandos
 │   ├── GitRunner.cs
 │   ├── GitService.cs
 │   ├── RepoStatus.cs
 │   └── FileDiff.cs
-├── Rules/              Reglas que leen el estado y generan consejos
+├── Diff/                   Interpreta la salida de git diff, sin depender de la interfaz
+│   ├── DiffModels.cs
+│   └── DiffParser.cs
+├── Rules/                  Reglas que leen el estado y generan consejos
 │   └── Advisor.cs
-├── Learning/           Textos educativos (ayuda y glosario), separados de la interfaz
-│   └── Explanations.cs
-└── UI/                 Pantalla (Terminal.Gui)
-    └── MainWindow.cs
+├── Learning/               Textos educativos (ayuda y glosario), separados de la interfaz
+│   └── Explanation.cs
+└── UI/                     Pantalla (Terminal.Gui)
+    ├── MainWindow.cs
+    └── DiffListSource.cs   Dibuja el visor de cambios con colores y búsqueda
 ```
 
-La lógica de Git, las reglas y los textos educativos no dependen de la interfaz, para poder probarlos y evolucionarlos por separado.
+La lógica de Git, la interpretación del diff, las reglas y los textos educativos no dependen de la interfaz, para poder probarlos y evolucionarlos por separado.
 
 ---
 
@@ -296,8 +331,7 @@ Las siguientes funciones forman parte de la experiencia que se quiere construir:
 - [x] Comprobación de `.gitignore` (para `.env`).
 - [x] Prevención de `git push` inseguro.
 - [x] Confirmación antes de publicar y antes de preparar un `.env`.
-- [x] Visor de cambios de cada archivo.
-- [ ] Visor de cambios con colores, números de línea, dos columnas y búsqueda.
+- [x] Visor de cambios con colores, números de línea, dos columnas y búsqueda.
 - [ ] Asistente para `git init`.
 - [x] Recordatorios antes de hacer `git push`.
 - [ ] Explicación de ramas y cambios pendientes.
@@ -318,6 +352,13 @@ Las siguientes funciones forman parte de la experiencia que se quiere construir:
 - Modo avanzado con menos avisos.
 - Tutorial guiado dentro de la aplicación.
 - Simulador donde practicar acciones sin modificar el repositorio.
+
+### Visor de cambios
+
+- Ocultar los cambios que solo afectan a espacios en blanco.
+- Saltar entre bloques de cambios con una tecla.
+- Resaltar qué parte de una línea cambió, y no solo la línea completa.
+- Desplazamiento horizontal para las líneas largas.
 
 ### Seguridad
 

@@ -1,7 +1,9 @@
+using Pushwise.Diff;
+
 namespace Pushwise.Git;
 
 public record FileDiff(
-    IReadOnlyList<string> Lines, //Esto se muestra en pantalla
-    string Description, //comando usado + breve explicacion
+    IReadOnlyList<DiffRow> Rows,
+    string Description, // el comando usado + una breve explicacion
     int Added,
     int Removed);

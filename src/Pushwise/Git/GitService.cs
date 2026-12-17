@@ -1,6 +1,7 @@
 namespace Pushwise.Git;
 
 using System.Text;
+using Pushwise.Diff;
 
 public class GitService
 {
@@ -185,7 +186,7 @@ public class GitService
         var removal = new GitRunner(root).Run("rm", "--cached", "--", issue.File);
         return removal with { Command = $"{gitignoreCommand}  &&  {removal.Command}" };
     }
-    private const int MaxDiffLines = 2000;
+    private const int MaxDiffRows = 3000;
 
     public FileDiff GetDiff(FileChange file, bool staged)
     {
@@ -203,41 +204,17 @@ public class GitService
 
         var result = _git.Run(args.ToArray());
         if (!result.Success)
-            return new FileDiff([$"Error de Git: {result.Error.Trim()}"], description, 0, 0);
+            return Message($"Error de Git: {result.Error.Trim()}", description);
 
-        return BuildDiff(result.Output, description);
-    }
+        var rows = DiffParser.Parse(result.Output);
+        if (rows.Count == 0)
+            return Message("(no hay diferencias de contenido que mostrar)", description);
 
-    private static FileDiff BuildDiff(string output, string description)
-    {
-        var raw = output.Split('\n').Select(Clean).ToList();
-        if (raw.Count > 0 && raw[^1].Length == 0) raw.RemoveAt(raw.Count - 1);
-
-        var lines = new List<string>();
-        int added = 0, removed = 0;
-        var inHunk = false;
-
-        foreach (var line in raw)
-        {
-            if (line.StartsWith("@@")) inHunk = true;
-
-            if (!inHunk)
-            {
-                // Cabeceras técnicas que a quien está aprendiendo no le aportan.
-                if (line.StartsWith("diff --git") || line.StartsWith("index ")
-                    || line.StartsWith("--- ") || line.StartsWith("+++ "))
-                    continue;
-            }
-            else if (line.StartsWith('+')) added++;
-            else if (line.StartsWith('-')) removed++;
-
-            lines.Add(line);
-        }
-
-        if (lines.Count == 0)
-            lines.Add("(no hay diferencias de contenido que mostrar)");
-
-        return new FileDiff(Truncate(lines), description, added, removed);
+        return new FileDiff(
+            Limit(rows),
+            description,
+            rows.Count(r => r.Kind == DiffRowKind.Added),
+            rows.Count(r => r.Kind == DiffRowKind.Removed));
     }
 
     private FileDiff PreviewNewFile(string path)
@@ -246,42 +223,45 @@ public class GitService
         var full = Path.Combine(_root, path);
 
         if (path.EndsWith('/') || Directory.Exists(full))
-            return new FileDiff(
-                ["(carpeta nueva: Git todavía no conoce sus archivos. Prepárala con [espacio] y los verás uno por uno)"],
-                description, 0, 0);
+            return Message("(carpeta nueva: Git todavía no conoce sus archivos. Prepárala con [espacio] y los verás uno por uno)", description);
 
         try
         {
             if (new FileInfo(full).Length > 1_000_000)
-                return new FileDiff(["(archivo demasiado grande para mostrarlo aquí)"], description, 0, 0);
+                return Message("(archivo demasiado grande para mostrarlo aquí)", description);
 
             var bytes = File.ReadAllBytes(full);
             if (bytes.Length == 0)
-                return new FileDiff(["(archivo vacío)"], description, 0, 0);
+                return Message("(archivo vacío)", description);
             if (bytes.Take(8000).Contains((byte)0))
-                return new FileDiff(["(archivo binario: no se puede mostrar como texto)"], description, 0, 0);
+                return Message("(archivo binario: no se puede mostrar como texto)", description);
 
             var text = Encoding.UTF8.GetString(bytes);
-            var lines = text.Split('\n').Select(l => "+" + Clean(l)).ToList();
+            var lines = text.Split('\n').Select(DiffParser.Clean).ToList();
             if (text.EndsWith('\n')) lines.RemoveAt(lines.Count - 1);
 
-            return new FileDiff(Truncate(lines), description, lines.Count, 0);
+            var rows = lines
+                .Select((line, i) => new DiffRow(DiffRowKind.Added, null, i + 1, line))
+                .ToList();
+
+            return new FileDiff(Limit(rows), description, rows.Count, 0);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new FileDiff([$"No pude leer el archivo: {e.Message}"], description, 0, 0);
+            return Message($"No pude leer el archivo: {e.Message}", description);
         }
     }
 
-    private static IReadOnlyList<string> Truncate(List<string> lines)
-    {
-        if (lines.Count <= MaxDiffLines) return lines;
+    private static FileDiff Message(string text, string description) =>
+        new([new DiffRow(DiffRowKind.Note, null, null, text)], description, 0, 0);
 
-        var shown = lines.Take(MaxDiffLines).ToList();
-        shown.Add($"... ({lines.Count - MaxDiffLines} líneas más no se muestran)");
+    private static IReadOnlyList<DiffRow> Limit(List<DiffRow> rows)
+    {
+        if (rows.Count <= MaxDiffRows) return rows;
+
+        var shown = rows.Take(MaxDiffRows).ToList();
+        shown.Add(new DiffRow(DiffRowKind.Note, null, null,
+            $"... ({rows.Count - MaxDiffRows} líneas más no se muestran)"));
         return shown;
     }
-
-    // Quita retornos de carro (archivos de Windows) y cambia tabuladores, que descuadran la pantalla.
-    private static string Clean(string line) => line.TrimEnd('\r').Replace("\t", "    ");
 }
